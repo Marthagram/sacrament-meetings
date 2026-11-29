@@ -17,9 +17,8 @@ export default function HomePage() {
         alt="picture of a sacrament meeting"
         width={698}
         height={400}
-        loading="eager"
-      
-        className="hidden md:inline-block "
+        priority
+        className="mb-6 h-auto w-full rounded-lg"
       />
 
 

@@ -4,7 +4,12 @@
 import { useState } from 'react';
 import { useActionState } from 'react';
 import { createMeeting, type State } from '@/lib/actions';
+import { useSession } from 'next-auth/react';
 
+export function UserGreeting() {
+  const { data: session } = useSession();
+  return <span>{session?.user?.name}</span>;
+}
 type Speaker = {
   name: string;
   topic: string;

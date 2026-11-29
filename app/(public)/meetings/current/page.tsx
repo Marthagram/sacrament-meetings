@@ -1,7 +1,11 @@
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { getMeetingByDate } from '@/lib/meetings-db';
+import type { Metadata } from 'next';
 
+export const metadata: Metadata = {
+  title: 'Current Meeting',
+};
 function getMostRecentSundayISO(): string {
   const today = new Date();
   const dayOfWeek = today.getDay();

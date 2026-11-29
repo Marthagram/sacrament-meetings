@@ -6,6 +6,17 @@ import { neon } from '@neondatabase/serverless';
 const sql = neon(process.env.DATABASE_URL!);
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { auth } from '@/auth';
+import bcrypt from 'bcryptjs';
+import { signIn } from '@/auth';
+import { AuthError } from 'next-auth';
+
+async function requireOwnerSession() {
+  const session = await auth();
+  if (!session?.user) throw new Error('Not authenticated');
+  return session;
+}
+
 
 const MeetingFormSchema = z.object({
   date: z.string().min(1, 'Meeting date is required.'),
@@ -112,7 +123,7 @@ export async function createMeeting(
       message: 'Please correct the errors below.',
     };
   }
-
+ await requireOwnerSession();
   const {
     date,
     meetingType,
@@ -130,6 +141,8 @@ export async function createMeeting(
   } = parsed.data;
 
   try {
+
+    
     await sql`
       INSERT INTO meetings (
         date,
@@ -215,7 +228,10 @@ export async function updateMeeting(
     closingPrayer,
   } = parsed.data;
 
+
+   await requireOwnerSession();
   try {
+    
     await sql`
       UPDATE meetings
       SET
@@ -247,7 +263,89 @@ export async function updateMeeting(
 
 
 export async function deleteMeeting(id: number) {
+  await requireOwnerSession();
   await sql`DELETE FROM meetings WHERE id = ${id}`;
   revalidatePath('/meetings');
   redirect('/meetings');
+}
+
+export async function authenticate(
+  prevState: string | undefined,
+  formData: FormData,
+) {
+  try {
+    await signIn('credentials', formData);
+  } catch (error) {
+    if (error instanceof AuthError) {
+      switch (error.type) {
+        case 'CredentialsSignin':
+          return 'Invalid email or password.';
+        default:
+          return 'Something went wrong.';
+      }
+    }
+    throw error; // re-throw so Next.js handles redirects correctly
+  }
+}
+
+export type RegistrationState = {
+  errors?: Record<string, string[] | undefined>;
+  message?: string | null;
+};
+
+const RegistrationSchema = z.object({
+  name: z.string().trim().min(2, 'Name must contain at least 2 characters.'),
+  email: z.string().trim().email('Enter a valid email address.').transform((email) => email.toLowerCase()),
+  password: z.string().min(6, 'Password must contain at least 6 characters.'),
+});
+
+export async function registerAccount(
+  prevState: RegistrationState,
+  formData: FormData,
+): Promise<RegistrationState> {
+  const parsed = RegistrationSchema.safeParse({
+    name: formData.get('name'),
+    email: formData.get('email'),
+    password: formData.get('password'),
+  });
+
+  if (!parsed.success) {
+    return {
+      errors: parsed.error.flatten().fieldErrors,
+      message: 'Please correct the errors below.',
+    };
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+
+  try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL
+      )
+    `;
+
+    await sql`
+      INSERT INTO users (name, email, password_hash)
+      VALUES (${parsed.data.name}, ${parsed.data.email}, ${passwordHash})
+    `;
+  } catch (error) {
+    const databaseError = error as { code?: string };
+    if (databaseError.code === '23505') {
+      return {
+        errors: { email: ['An account already exists for this email.'] },
+        message: 'Account could not be created.',
+      };
+    }
+
+    console.error('Database Error:', error);
+    return {
+      message: 'Database Error: Failed to create account.',
+    };
+  }
+
+  redirect('/login');
 }

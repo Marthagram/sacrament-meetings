@@ -3,7 +3,13 @@ import { notFound } from 'next/navigation';
 import MeetingDetails from '@/components/MeetingDetails';
 import { getMeetingById } from '@/lib/meetings-db';
 import type { SacramentMeeting } from '@/lib/types';
+import type { Metadata } from 'next';
 import MeetingDetailsSkeleton from '@/components/MeetingDetailsSkeleton';
+
+export const metadata: Metadata = {
+  title: 'one meeting details',
+};
+
 export default function MeetingsPage({
   params,
 }: {
